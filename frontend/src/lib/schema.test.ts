@@ -7,21 +7,22 @@ describe('analysisResultSchema', () => {
     expect(parseAnalysisResult(sampleResult())).not.toBeNull()
   })
 
-  it('akceptuje minimalny przykład z briefu (bez pola meta)', () => {
-    const { meta: _meta, ...withoutMeta } = sampleResult()
-    expect(analysisResultSchema.safeParse(withoutMeta).success).toBe(true)
+  it('wynik ma dokładnie pola z sekcji 04 briefu', () => {
+    expect(Object.keys(analysisResultSchema.shape)).toEqual([
+      'document',
+      'summary',
+      'keyPoints',
+      'entities',
+      'amounts',
+      'dates',
+      'keywords',
+    ])
   })
 
-  it('akceptuje starszy wpis historii bez pól OCR w meta', () => {
-    const data = sampleResult()
-    if (!data.meta) throw new Error('fixture bez meta')
-    const { ocrPages: _ocr, unreadPages: _unread, ...oldMeta } = data.meta
-    expect(parseAnalysisResult({ ...data, meta: oldMeta })).not.toBeNull()
-  })
-
-  it('odrzuca niepoprawne numery stron OCR', () => {
-    const data = sampleResult()
-    expect(parseAnalysisResult({ ...data, meta: { ...data.meta, ocrPages: [0] } })).toBeNull()
+  it('usuwa pola spoza briefu (np. "meta" ze starszej historii)', () => {
+    const parsed = parseAnalysisResult({ ...sampleResult(), meta: { model: 'x' } })
+    expect(parsed).not.toBeNull()
+    expect(parsed).not.toHaveProperty('meta')
   })
 
   it.each(['ABC', 'ZLT', 'pln', 'zł'])('odrzuca kod waluty spoza ISO 4217: %s', (currency) => {
@@ -35,14 +36,6 @@ describe('analysisResultSchema', () => {
     data.amounts = [{ value: 1, currency, context: 'x' }]
     expect(parseAnalysisResult(data)).not.toBeNull()
   })
-
-  it.each(['2026-11-30 12:00', '2026-11-30T12:00:00', '30.11.2026'])(
-    'odrzuca generatedAt niezgodne z ISO 8601 (ze strefą): %s',
-    (generatedAt) => {
-      const data = sampleResult()
-      expect(parseAnalysisResult({ ...data, meta: { ...data.meta, generatedAt } })).toBeNull()
-    },
-  )
 
   it('akceptuje brak informacji jako null i puste listy', () => {
     const data = sampleResult()

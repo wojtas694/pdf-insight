@@ -44,21 +44,9 @@ export const analysisResultSchema = z.object({
   amounts: z.array(amountSchema),
   dates: z.array(dateMentionSchema),
   keywords: z.array(z.string()),
-  // Pole dodatkowe (brief pozwala dodawać pola). Opcjonalne, by schemat przyjmował też
-  // pliki JSON w minimalnej postaci z briefu.
-  meta: z
-    .object({
-      model: z.string(),
-      chunks: z.number().int().positive(),
-      characters: z.number().int().nonnegative(),
-      truncated: z.boolean(),
-      // Opcjonalne: wpisy historii zapisane przed dodaniem OCR nie mają tych pól
-      ocrPages: z.array(z.number().int().positive()).optional(),
-      unreadPages: z.array(z.number().int().positive()).optional(),
-      generatedAt: z.iso.datetime({ offset: true }), // ISO 8601 ze strefą czasową
-    })
-    .optional(),
 })
+// Domyślnie Zod usuwa nieznane pola, więc wynik (podgląd i plik .json) ma zawsze dokładnie
+// format z briefu – także dla starszych wpisów historii, które miały jeszcze pole "meta".
 
 export type AnalysisResult = z.infer<typeof analysisResultSchema>
 export type Amount = z.infer<typeof amountSchema>

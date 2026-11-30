@@ -10,7 +10,7 @@ from functools import lru_cache
 from typing import Annotated
 
 import openai
-from fastapi import Depends, FastAPI, File, Request, UploadFile
+from fastapi import Depends, FastAPI, File, Request, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.types import ASGIApp, Receive, Scope, Send
 
@@ -27,6 +27,13 @@ logger = logging.getLogger("pdf_insight")
 
 ANALYZE_PATH = "/api/analyze"
 MULTIPART_OVERHEAD = 64 * 1024  # zapas na nagłówki multipart ponad sam plik
+
+# Informacje o przetwarzaniu wysyłamy w nagłówkach, a nie w JSON – treść odpowiedzi
+# ma dokładnie format z briefu. Frontend pokazuje na ich podstawie komunikaty.
+TRUNCATED_HEADER = "X-Truncated"  # "true" = przeanalizowano tylko początek dokumentu
+OCR_PAGES_HEADER = "X-Ocr-Pages"  # np. "11" lub "3,4" – strony odczytane ze skanu
+UNREAD_PAGES_HEADER = "X-Unread-Pages"  # skany, których nie udało się odczytać
+INFO_HEADERS = [TRUNCATED_HEADER, OCR_PAGES_HEADER, UNREAD_PAGES_HEADER]
 
 
 class BodySizeLimitMiddleware:
@@ -86,6 +93,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_origins=settings.origins,
         allow_methods=["GET", "POST"],
         allow_headers=["Content-Type"],
+        expose_headers=INFO_HEADERS,  # bez tego przeglądarka ukryje je przed frontendem
         max_age=600,
     )
 
@@ -96,6 +104,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.post(ANALYZE_PATH, response_model=AnalysisResult)
     async def analyze(
         request: Request,
+        response: Response,
         file: Annotated[UploadFile, File(description="Plik PDF do analizy")],
         analyzer: Annotated[Analyzer, Depends(get_analyzer)],
         page_reader: Annotated[PageReader | None, Depends(get_page_reader)],
@@ -148,13 +157,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             logger.error("Błąd API OpenAI: %s", exc)
             raise ApiError(502, "ai_error", "Usługa AI jest chwilowo niedostępna.") from exc
 
+        response.headers[TRUNCATED_HEADER] = "true" if pdf.truncated else "false"
+        response.headers[OCR_PAGES_HEADER] = ",".join(map(str, pdf.ocr_pages))
+        response.headers[UNREAD_PAGES_HEADER] = ",".join(map(str, pdf.unread_pages))
+
         logger.info(
-            "Analiza OK: stron=%d znaków=%d fragmentów=%d OCR=%s pominięte=%s",
+            "Analiza OK: stron=%d OCR=%s pominięte=%s przycięty=%s",
             result.document.pages,
-            result.meta.characters,
-            result.meta.chunks,
-            result.meta.ocrPages,
-            result.meta.unreadPages,
+            pdf.ocr_pages,
+            pdf.unread_pages,
+            pdf.truncated,
         )
         return result
 

@@ -1,6 +1,6 @@
 import type { AnalysisResult } from '../lib/schema'
 
-/** Przykład zgodny ze schematem z sekcji 04 briefu (+ pole meta). */
+/** Przykład dokładnie w formacie z sekcji 04 briefu. */
 export function sampleResult(): AnalysisResult {
   return {
     document: {
@@ -17,14 +17,5 @@ export function sampleResult(): AnalysisResult {
     amounts: [{ value: 12500, currency: 'PLN', context: 'wynagrodzenie' }],
     dates: [{ date: '2026-10-01', context: 'termin płatności' }],
     keywords: ['serwis', 'SLA'],
-    meta: {
-      model: 'test',
-      chunks: 1,
-      characters: 1000,
-      truncated: false,
-      ocrPages: [],
-      unreadPages: [],
-      generatedAt: '2026-11-30T12:00:00+00:00',
-    },
   }
 }

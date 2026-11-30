@@ -7,6 +7,7 @@ import { ShieldIcon } from './components/icons'
 import { LoadingState } from './components/LoadingState'
 import { ResultView } from './components/ResultView'
 import { addToHistory, clearHistory, loadHistory, type HistoryEntry } from './lib/history'
+import type { AnalysisNotices } from './lib/notices'
 import type { AnalysisResult } from './lib/schema'
 import { validatePdfFile } from './lib/validateFile'
 
@@ -14,7 +15,7 @@ import { validatePdfFile } from './lib/validateFile'
 type ViewState =
   | { status: 'idle' }
   | { status: 'loading'; file: File }
-  | { status: 'success'; result: AnalysisResult }
+  | { status: 'success'; result: AnalysisResult; notices: AnalysisNotices }
   | { status: 'error'; message: string; file: File; canRetry: boolean }
 
 export default function App() {
@@ -50,9 +51,9 @@ export default function App() {
     abortRef.current = controller
     setState({ status: 'loading', file })
     try {
-      const result = await analyzeDocument(file, controller.signal)
-      setHistory(addToHistory(result))
-      setState({ status: 'success', result })
+      const { result, notices } = await analyzeDocument(file, controller.signal)
+      setHistory(addToHistory(result, notices))
+      setState({ status: 'success', result, notices })
     } catch (error) {
       if (controller.signal.aborted) return // anulowane przez użytkownika
       const apiError =
@@ -107,7 +108,9 @@ export default function App() {
             </p>
             <HistoryList
               entries={history}
-              onOpen={(entry) => setState({ status: 'success', result: entry.result })}
+              onOpen={(entry) =>
+                setState({ status: 'success', result: entry.result, notices: entry.notices })
+              }
               onClear={() => {
                 clearHistory()
                 setHistory([])
@@ -127,7 +130,7 @@ export default function App() {
           />
         )}
 
-        {state.status === 'success' && <ResultView result={state.result} />}
+        {state.status === 'success' && <ResultView result={state.result} notices={state.notices} />}
       </main>
 
       <footer className="footer">

@@ -58,7 +58,7 @@ def test_single_call_builds_result_with_server_side_fields() -> None:
     assert result.document.fileName == "umowa.pdf"
     assert result.document.pages == 2
     assert result.document.type == "umowa"
-    assert result.meta.chunks == 1
+    assert len(received) == 1  # krótki tekst = jedno wywołanie modelu
     assert result.amounts[0].value == 12500.0  # "12 500,00 zł" z odpowiedzi modelu
     assert received[0]["pages"] == 2
 
@@ -98,7 +98,10 @@ def test_long_document_uses_map_reduce_and_merges_entities() -> None:
         * 10
     )
 
-    def chunk(_: dict[str, Any]) -> dict[str, Any]:
+    chunk_calls: list[int] = []
+
+    def chunk(payload: dict[str, Any]) -> dict[str, Any]:
+        chunk_calls.append(payload["part"])
         return next(answers)
 
     merge_inputs: list[str] = []
@@ -110,7 +113,7 @@ def test_long_document_uses_map_reduce_and_merges_entities() -> None:
     analyzer = make_analyzer(lambda _: pytest.fail("single"), chunk, merge, chunk_size=1000)
     result = asyncio.run(analyzer.analyze(long_pdf, "dluga.pdf"))
 
-    assert result.meta.chunks > 1
+    assert len(chunk_calls) > 1  # długi tekst podzielony na kilka fragmentów
     assert merge_inputs, "krok scalania powinien zostać wywołany"
     # Model wskazał encję spoza fragmentów -> odrzucona; zostają encje z fragmentów
     assert result.entities.organizations == ["ACME", "Beta"]

@@ -58,6 +58,19 @@ describe('history', () => {
     expect(history[0]?.result.document.fileName).toBe(`plik-${HISTORY_LIMIT + 1}.pdf`)
   })
 
+  it('zapisuje komunikaty obok wyniku, a starsze wpisy bez nich czyta bez błędu', () => {
+    addToHistory(sampleResult(), { truncated: false, ocrPages: [11], unreadPages: [] })
+    expect(loadHistory()[0]?.notices.ocrPages).toEqual([11])
+
+    const old = [
+      { id: '1', savedAt: '2026-11-30T12:00:00Z', result: { ...sampleResult(), meta: {} } },
+    ]
+    window.localStorage.setItem('pdf-insight:history:v1', JSON.stringify(old))
+    const [entry] = loadHistory()
+    expect(entry?.notices).toEqual({ truncated: false, ocrPages: [], unreadPages: [] })
+    expect(entry?.result).not.toHaveProperty('meta')
+  })
+
   it('ignoruje uszkodzone dane w localStorage', () => {
     window.localStorage.setItem('pdf-insight:history:v1', '{nie json')
     expect(loadHistory()).toEqual([])

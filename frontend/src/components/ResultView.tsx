@@ -1,4 +1,5 @@
 import { documentTypeLabel, formatAmount, formatDate, languageName } from '../lib/format'
+import { NO_NOTICES, type AnalysisNotices } from '../lib/notices'
 import type { AnalysisResult } from '../lib/schema'
 import { Card, EmptyValue } from './Card'
 import {
@@ -16,12 +17,12 @@ import { ShowMore } from './ShowMore'
 
 interface ResultViewProps {
   result: AnalysisResult
+  notices?: AnalysisNotices
 }
 
-export function ResultView({ result }: ResultViewProps) {
+export function ResultView({ result, notices = NO_NOTICES }: ResultViewProps) {
   const { document: doc, entities } = result
-  const ocrPages = result.meta?.ocrPages ?? []
-  const unreadPages = result.meta?.unreadPages ?? []
+  const { ocrPages, unreadPages } = notices
 
   return (
     <div className="results">
@@ -70,7 +71,7 @@ export function ResultView({ result }: ResultViewProps) {
             {unreadPages.join(', ')} – nie zostały uwzględnione w analizie.
           </p>
         )}
-        {result.meta?.truncated && (
+        {notices.truncated && (
           <p className="notice">
             <AlertIcon width={16} height={16} /> Dokument był bardzo długi – przeanalizowano jego
             początkową część.

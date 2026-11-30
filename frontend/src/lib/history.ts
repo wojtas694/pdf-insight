@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { NO_NOTICES, noticesSchema, type AnalysisNotices } from './notices'
 import { analysisResultSchema, type AnalysisResult } from './schema'
 
 /** F-09: ostatnie analizy zapisane lokalnie w przeglądarce (localStorage). */
@@ -10,6 +11,8 @@ const historyEntrySchema = z.object({
   id: z.string(),
   savedAt: z.string(),
   result: analysisResultSchema,
+  // Starsze wpisy nie mają tego pola – wtedy po prostu bez komunikatów
+  notices: noticesSchema.default(NO_NOTICES),
 })
 export type HistoryEntry = z.infer<typeof historyEntrySchema>
 
@@ -27,12 +30,14 @@ export function loadHistory(storage: Storage = window.localStorage): HistoryEntr
 
 export function addToHistory(
   result: AnalysisResult,
+  notices: AnalysisNotices = NO_NOTICES,
   storage: Storage = window.localStorage,
 ): HistoryEntry[] {
   const entry: HistoryEntry = {
     id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
     savedAt: new Date().toISOString(),
     result,
+    notices,
   }
   const next = [entry, ...loadHistory(storage)].slice(0, HISTORY_LIMIT)
   try {

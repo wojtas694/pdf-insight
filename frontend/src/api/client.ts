@@ -1,3 +1,4 @@
+import { noticesFromHeaders, type AnalysisNotices } from '../lib/notices'
 import { parseAnalysisResult, type AnalysisResult } from '../lib/schema'
 
 /** Adres backendu z zmiennej środowiskowej (build-time). */
@@ -28,8 +29,13 @@ async function readErrorMessage(response: Response): Promise<string | null> {
   }
 }
 
+export interface AnalysisResponse {
+  result: AnalysisResult // dokładnie format z briefu
+  notices: AnalysisNotices // z nagłówków HTTP – do komunikatów w interfejsie
+}
+
 /** Wysyła PDF do backendu i zwraca wynik zwalidowany schematem Zod. */
-export async function analyzeDocument(file: File, signal?: AbortSignal): Promise<AnalysisResult> {
+export async function analyzeDocument(file: File, signal?: AbortSignal): Promise<AnalysisResponse> {
   const form = new FormData()
   form.append('file', file, file.name)
 
@@ -69,7 +75,7 @@ export async function analyzeDocument(file: File, signal?: AbortSignal): Promise
   if (!result) {
     throw new ApiError('Odpowiedź serwera nie jest zgodna ze schematem danych.')
   }
-  return result
+  return { result, notices: noticesFromHeaders(response.headers) }
 }
 
 /** „Budzi” backend (darmowy hosting usypia serwer). Błędy ignorujemy. */

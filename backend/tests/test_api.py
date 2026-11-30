@@ -11,7 +11,7 @@ from app.config import Settings
 from app.main import create_app, get_analyzer, get_page_reader
 from app.ocr import PageReader
 from app.pdf_reader import ExtractedPdf
-from app.schemas import AnalysisMeta, AnalysisResult, DocumentAnalysis, DocumentInfo
+from app.schemas import AnalysisResult, DocumentAnalysis, DocumentInfo
 from tests.helpers import SCAN, make_pdf, valid_analysis
 
 ORIGIN = "https://example.github.io"
@@ -33,15 +33,6 @@ class FakeAnalyzer:
             amounts=resolve_amounts(a.amounts),
             dates=a.dates,
             keywords=a.keywords,
-            meta=AnalysisMeta(
-                model="fake",
-                chunks=1,
-                characters=len(pdf.text),
-                truncated=False,
-                ocrPages=list(pdf.ocr_pages),
-                unreadPages=list(pdf.unread_pages),
-                generatedAt="2026-11-30T12:00:00+00:00",
-            ),
         )
 
 
@@ -139,11 +130,21 @@ class FakePageReader:
         return "Aneks nr 1: abonament 13100 PLN"
 
 
-def test_scanned_page_is_read_by_ocr_and_reported_in_meta() -> None:
+def test_scanned_page_is_read_by_ocr_and_reported_in_headers() -> None:
     data = make_pdf(["Service agreement between ACME and Example.", SCAN])
     with build_client(page_reader=FakePageReader()) as c:
         response = c.post("/api/analyze", files={"file": ("umowa.pdf", data)})
     assert response.status_code == 200
-    meta = response.json()["meta"]
-    assert meta["ocrPages"] == [2]
-    assert meta["unreadPages"] == []
+    assert "meta" not in response.json()  # treść = dokładnie format z briefu
+    assert response.headers["X-Ocr-Pages"] == "2"
+    assert response.headers["X-Unread-Pages"] == ""
+    assert response.headers["X-Truncated"] == "false"
+
+
+def test_browser_can_read_processing_headers(client: TestClient) -> None:
+    # CORS musi jawnie udostępnić nagłówki, inaczej frontend z innej domeny ich nie odczyta
+    response = client.post(
+        "/api/analyze", files={"file": ("umowa.pdf", PDF_BYTES)}, headers={"Origin": ORIGIN}
+    )
+    exposed = response.headers["access-control-expose-headers"].lower()
+    assert {"x-truncated", "x-ocr-pages", "x-unread-pages"} <= set(exposed.split(", "))

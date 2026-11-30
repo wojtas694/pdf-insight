@@ -1,7 +1,7 @@
 import pytest
 from pydantic import ValidationError
 
-from app.schemas import Amount, AnalysisMeta, DocumentAnalysis, DocumentInfo
+from app.schemas import Amount, AnalysisResult, DocumentAnalysis, DocumentInfo
 from tests.helpers import valid_analysis
 
 
@@ -107,23 +107,22 @@ def test_document_info_rejects_invalid_dates(bad_date: str) -> None:
         )
 
 
-def meta(generated_at: str) -> AnalysisMeta:
-    return AnalysisMeta(
-        model="m",
-        chunks=1,
-        characters=1,
-        truncated=False,
-        ocrPages=[],
-        unreadPages=[],
-        generatedAt=generated_at,
-    )
-
-
-def test_generated_at_is_iso_8601_with_timezone() -> None:
-    assert meta("2026-11-30T12:00:00+00:00").generatedAt == "2026-11-30T12:00:00+00:00"
-
-
-@pytest.mark.parametrize("bad", ["2026-11-30T12:00:00", "30.11.2026 12:00", "teraz"])
-def test_generated_at_rejects_non_iso_or_naive(bad: str) -> None:
-    with pytest.raises(ValidationError):
-        meta(bad)
+def test_result_has_exactly_the_fields_from_the_brief() -> None:
+    # Sekcja 04 briefu – bez pól dodatkowych (np. meta)
+    assert list(AnalysisResult.model_fields) == [
+        "document",
+        "summary",
+        "keyPoints",
+        "entities",
+        "amounts",
+        "dates",
+        "keywords",
+    ]
+    assert list(DocumentInfo.model_fields) == [
+        "fileName",
+        "pages",
+        "language",
+        "type",
+        "title",
+        "date",
+    ]

@@ -20,11 +20,22 @@ afterEach(() => vi.unstubAllGlobals())
 describe('analyzeDocument', () => {
   it('wysyła plik w polu "file" i zwraca zwalidowany wynik', async () => {
     const fetchMock = mockFetch(json(sampleResult()))
-    const result = await analyzeDocument(file)
+    const { result, notices } = await analyzeDocument(file)
     expect(result.document.type).toBe('umowa')
+    expect(notices).toEqual({ truncated: false, ocrPages: [], unreadPages: [] })
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
     expect(url).toMatch(/\/api\/analyze$/)
     expect((init.body as FormData).get('file')).toBeInstanceOf(File)
+  })
+
+  it('odczytuje informacje o OCR i przycięciu z nagłówków HTTP', async () => {
+    mockFetch(
+      new Response(JSON.stringify(sampleResult()), {
+        headers: { 'X-Truncated': 'true', 'X-Ocr-Pages': '3, 11', 'X-Unread-Pages': '' },
+      }),
+    )
+    const { notices } = await analyzeDocument(file)
+    expect(notices).toEqual({ truncated: true, ocrPages: [3, 11], unreadPages: [] })
   })
 
   it('odrzuca odpowiedź niezgodną ze schematem', async () => {

@@ -9,7 +9,6 @@ Każde wywołanie ma dokładnie 1 ponowną próbę przy niepoprawnej odpowiedzi 
 """
 
 import asyncio
-import datetime as dt
 import json
 import logging
 from collections.abc import Iterable
@@ -32,7 +31,6 @@ from app.prompts import (
 )
 from app.schemas import (
     AmountMention,
-    AnalysisMeta,
     AnalysisResult,
     ChunkAnalysis,
     DateMention,
@@ -158,6 +156,10 @@ class LangChainAnalyzer:
             )
         else:
             analysis = await self._map_reduce(chunks, safe_name, pdf.pages)
+        # Szczegóły przetwarzania tylko w logu serwera – wynik ma dokładnie format z briefu
+        logger.info(
+            "Model=%s znaków=%d fragmentów=%d", self._model_name, len(pdf.text), len(chunks)
+        )
 
         return AnalysisResult(
             document=DocumentInfo(
@@ -171,15 +173,6 @@ class LangChainAnalyzer:
             amounts=resolve_amounts(analysis.amounts),  # tekst kwoty -> liczba (w Pythonie)
             dates=analysis.dates,
             keywords=analysis.keywords,
-            meta=AnalysisMeta(
-                model=self._model_name,
-                chunks=len(chunks),
-                characters=len(pdf.text),
-                truncated=pdf.truncated,
-                ocrPages=list(pdf.ocr_pages),
-                unreadPages=list(pdf.unread_pages),
-                generatedAt=dt.datetime.now(dt.UTC).isoformat(timespec="seconds"),
-            ),
         )
 
     async def _map_reduce(self, chunks: list[str], file_name: str, pages: int) -> DocumentAnalysis:

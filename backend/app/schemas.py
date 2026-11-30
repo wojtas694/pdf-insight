@@ -37,13 +37,6 @@ def _check_currency(value: str | None) -> str | None:
     return value
 
 
-def _check_iso_datetime(value: str) -> str:
-    """Data i czas ISO 8601 ze strefą czasową, np. 2026-11-30T12:00:00+00:00."""
-    if dt.datetime.fromisoformat(value).tzinfo is None:
-        raise ValueError("Brak strefy czasowej w dacie ISO 8601")
-    return value
-
-
 class StrictModel(BaseModel):
     # extra="forbid" -> w JSON Schema pojawia się additionalProperties: false (wymóg strict)
     model_config = ConfigDict(extra="forbid")
@@ -157,21 +150,9 @@ class DocumentInfo(StrictModel):
     _valid_date = field_validator("date")(_check_real_date)
 
 
-class AnalysisMeta(StrictModel):
-    """Pole dodatkowe (brief pozwala dodawać pola) – przejrzystość przetwarzania."""
-
-    model: str
-    chunks: int = Field(ge=1)
-    characters: int = Field(ge=0)
-    truncated: bool
-    ocrPages: list[int]  # strony odczytane ze skanu przez OCR (numeracja od 1)
-    unreadPages: list[int]  # strony-skany, których nie udało się odczytać
-    generatedAt: str
-
-    _valid_generated_at = field_validator("generatedAt")(_check_iso_datetime)
-
-
 class AnalysisResult(StrictModel):
+    """Wynik API – dokładnie format z sekcji 04 briefu (bez pól dodatkowych)."""
+
     document: DocumentInfo
     summary: str
     keyPoints: list[str] = Field(min_length=3, max_length=7)
@@ -179,4 +160,3 @@ class AnalysisResult(StrictModel):
     amounts: list[Amount]
     dates: list[DateMention]
     keywords: list[str]
-    meta: AnalysisMeta
