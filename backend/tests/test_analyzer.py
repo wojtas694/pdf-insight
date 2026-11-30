@@ -14,9 +14,9 @@ from app.schemas import ChunkAnalysis
 from tests.helpers import valid_analysis
 
 
-def chunk_answer(org: str, amount: float) -> dict[str, Any]:
+def chunk_answer(org: str, amount: str) -> dict[str, Any]:
     data = valid_analysis(
-        amounts=[{"value": amount, "currency": "PLN", "context": "rata"}],
+        amounts=[{"text": amount, "currency": "PLN", "context": "rata"}],
         entities={"organizations": [org], "people": []},
     )
     data["keyPoints"] = data["keyPoints"][:1]
@@ -59,6 +59,7 @@ def test_single_call_builds_result_with_server_side_fields() -> None:
     assert result.document.pages == 2
     assert result.document.type == "umowa"
     assert result.meta.chunks == 1
+    assert result.amounts[0].value == 12500.0  # "12 500,00 zł" z odpowiedzi modelu
     assert received[0]["pages"] == 2
 
 
@@ -89,7 +90,12 @@ def test_fails_after_second_invalid_response() -> None:
 def test_long_document_uses_map_reduce_and_merges_entities() -> None:
     long_pdf = ExtractedPdf(text="Akapit tekstu umowy.\n\n" * 200, pages=9, truncated=False)
     answers = iter(
-        [chunk_answer("ACME", 100.0), chunk_answer("acme", 100.0), chunk_answer("Beta", 200.0)] * 10
+        [
+            chunk_answer("ACME", "100 zł"),
+            chunk_answer("acme", "100,00 zł"),
+            chunk_answer("Beta", "27 000 zł"),
+        ]
+        * 10
     )
 
     def chunk(_: dict[str, Any]) -> dict[str, Any]:
@@ -108,13 +114,14 @@ def test_long_document_uses_map_reduce_and_merges_entities() -> None:
     assert merge_inputs, "krok scalania powinien zostać wywołany"
     # Encje pochodzą z fragmentów (deduplikacja bez względu na wielkość liter), nie z modelu
     assert result.entities.organizations == ["ACME", "Beta"]
-    assert {a.value for a in result.amounts} == {100.0, 200.0}
+    # Kwoty: wartość liczona w Pythonie, "100 zł" i "100,00 zł" to ta sama kwota
+    assert [a.value for a in result.amounts] == [100.0, 27000.0]
 
 
 def test_merge_entities_deduplicates_case_insensitively() -> None:
     parts = [
-        ChunkAnalysis.model_validate(chunk_answer("Firma X", 1.0)),
-        ChunkAnalysis.model_validate(chunk_answer(" firma x ", 1.0)),
+        ChunkAnalysis.model_validate(chunk_answer("Firma X", "1 zł")),
+        ChunkAnalysis.model_validate(chunk_answer(" firma x ", "1 zł")),
     ]
     assert merge_entities(parts).organizations == ["Firma X"]
 

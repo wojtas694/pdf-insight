@@ -27,9 +27,11 @@ Rules:
 - amounts: the important monetary amounts (prices, fees, totals, budgets, penalties,
   payments), also from tables. Only values written with a currency or clearly in money.
   NOT percentages, counts, durations or other non-monetary numbers.
-  value = the exact number as written, converted to a plain number: "12 500,00 zł" ->
-  12500.0, "4,2 mln zł" -> 4200000.0. currency = ISO 4217 code (zł -> "PLN",
-  € -> "EUR", $ -> "USD") or null if not stated.
+  text = the amount COPIED EXACTLY as written in the document: every digit, the thousands
+  separators (spaces or dots), the decimal part, the currency and words like "tys."/"mln",
+  e.g. "27 675,00 zł", "4,2 mln zł", "2 150 EUR". Do NOT convert, round or reformat the
+  number - the system parses it. One amount per item, without surrounding words.
+  currency = ISO 4217 code (zł -> "PLN", € -> "EUR", $ -> "USD") or null if not stated.
 - entities.organizations = companies, institutions and other legal entities only. Do NOT
   include products, software, systems or brands (e.g. an ERP or e-mail product name).
   entities.people = full names of natural persons in the nominative case. No duplicates.

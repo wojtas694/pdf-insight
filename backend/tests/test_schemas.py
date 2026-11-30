@@ -34,12 +34,12 @@ def test_rejects_invalid_or_non_iso_dates(bad_date: str) -> None:
 def test_rejects_non_iso_currency(bad_currency: str) -> None:
     with pytest.raises(ValidationError):
         DocumentAnalysis.model_validate(
-            valid_analysis(amounts=[{"value": 1.0, "currency": bad_currency, "context": "x"}])
+            valid_analysis(amounts=[{"text": "1 zł", "currency": bad_currency, "context": "x"}])
         )
 
 
 def test_currency_may_be_null() -> None:
-    data = valid_analysis(amounts=[{"value": 1.0, "currency": None, "context": "x"}])
+    data = valid_analysis(amounts=[{"text": "1", "currency": None, "context": "x"}])
     assert DocumentAnalysis.model_validate(data).amounts[0].currency is None
 
 

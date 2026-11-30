@@ -5,6 +5,7 @@ from collections.abc import Iterator
 import pytest
 from fastapi.testclient import TestClient
 
+from app.amounts import resolve_amounts
 from app.analyzer import AnalysisError
 from app.config import Settings
 from app.main import create_app, get_analyzer
@@ -28,7 +29,7 @@ class FakeAnalyzer:
             summary=a.summary,
             keyPoints=a.keyPoints,
             entities=a.entities,
-            amounts=a.amounts,
+            amounts=resolve_amounts(a.amounts),
             dates=a.dates,
             keywords=a.keywords,
             meta=AnalysisMeta(

@@ -20,6 +20,7 @@ from langchain_core.runnables import Runnable
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from pydantic import BaseModel, ValidationError
 
+from app.amounts import resolve_amounts
 from app.config import Settings
 from app.pdf_reader import ExtractedPdf
 from app.prompts import (
@@ -30,7 +31,7 @@ from app.prompts import (
     sanitize_untrusted,
 )
 from app.schemas import (
-    Amount,
+    AmountMention,
     AnalysisMeta,
     AnalysisResult,
     ChunkAnalysis,
@@ -88,15 +89,9 @@ def merge_entities(parts: list[ChunkAnalysis]) -> Entities:
     )
 
 
-def merge_amounts(parts: list[ChunkAnalysis]) -> list[Amount]:
-    seen: set[tuple[float, str | None, str]] = set()
-    result: list[Amount] = []
-    for amount in (a for p in parts for a in p.amounts):
-        key = (round(amount.value, 2), amount.currency, amount.context.strip().casefold())
-        if key not in seen:
-            seen.add(key)
-            result.append(amount)
-    return result
+def merge_amounts(parts: list[ChunkAnalysis]) -> list[AmountMention]:
+    # Duplikaty usuwa resolve_amounts – dopiero po policzeniu wartości da się je porównać
+    return [a for p in parts for a in p.amounts]
 
 
 def merge_dates(parts: list[ChunkAnalysis]) -> list[DateMention]:
@@ -155,7 +150,7 @@ class LangChainAnalyzer:
             summary=analysis.summary,
             keyPoints=analysis.keyPoints,
             entities=analysis.entities,
-            amounts=analysis.amounts,
+            amounts=resolve_amounts(analysis.amounts),  # tekst kwoty -> liczba (w Pythonie)
             dates=analysis.dates,
             keywords=analysis.keywords,
             meta=AnalysisMeta(

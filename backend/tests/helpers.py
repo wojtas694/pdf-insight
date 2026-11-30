@@ -30,7 +30,7 @@ def valid_analysis(**overrides: Any) -> dict[str, Any]:
         ),
         "keyPoints": ["Okres umowy 12 mies.", "Wynagrodzenie 12 500 PLN", "SLA 24h"],
         "entities": {"organizations": ["Przykład sp. z o.o."], "people": []},
-        "amounts": [{"value": 12500.0, "currency": "PLN", "context": "wynagrodzenie"}],
+        "amounts": [{"text": "12 500,00 zł", "currency": "PLN", "context": "wynagrodzenie"}],
         "dates": [{"date": "2026-10-01", "context": "termin płatności"}],
         "keywords": ["serwis", "SLA"],
     }

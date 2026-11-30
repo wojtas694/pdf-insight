@@ -43,13 +43,28 @@ class Entities(StrictModel):
     people: list[str] = Field(description="Imiona i nazwiska osób fizycznych z dokumentu.")
 
 
-class Amount(StrictModel):
-    value: float = Field(description="Kwota jako liczba, kropka dziesiętna, bez separatorów.")
+class AmountMention(StrictModel):
+    """Kwota tak, jak zwraca ją model: dosłowny zapis z dokumentu (liczbę liczy app.amounts)."""
+
+    text: str = Field(
+        description=(
+            "Kwota przepisana DOKŁADNIE jak w dokumencie, ze wszystkimi cyframi, separatorami, "
+            "walutą i słowami typu 'tys.'/'mln', np. '27 675,00 zł', '4,2 mln zł', '2 150 EUR'."
+        )
+    )
     currency: str | None = Field(
         pattern=CURRENCY_PATTERN,
         description="Kod waluty ISO 4217 (np. PLN, EUR) lub null, jeśli waluta nie jest podana.",
     )
     context: str = Field(description="Czego dotyczy kwota, w języku dokumentu.")
+
+
+class Amount(StrictModel):
+    """Kwota w wyniku API (sekcja 04 briefu) – wartość policzona deterministycznie."""
+
+    value: float
+    currency: str | None = Field(pattern=CURRENCY_PATTERN)
+    context: str
 
 
 class DateMention(StrictModel):
@@ -85,7 +100,7 @@ class DocumentAnalysis(StrictModel):
     summary: str = Field(description="Podsumowanie: 3-5 zdań, w języku dokumentu.")
     keyPoints: list[str] = Field(min_length=3, max_length=7, description="3-7 kluczowych punktów.")
     entities: Entities
-    amounts: list[Amount]
+    amounts: list[AmountMention]
     dates: list[DateMention]
     keywords: list[str] = Field(max_length=10, description="Do 10 słów kluczowych.")
 
@@ -97,7 +112,7 @@ class ChunkAnalysis(StrictModel):
     summary: str = Field(description="Streszczenie fragmentu: 2-4 zdania, w języku dokumentu.")
     keyPoints: list[str] = Field(max_length=7)
     entities: Entities
-    amounts: list[Amount]
+    amounts: list[AmountMention]
     dates: list[DateMention]
     keywords: list[str] = Field(max_length=10)
 
