@@ -7,7 +7,7 @@ from typing import Any
 import pytest
 from langchain_core.runnables import RunnableLambda
 
-from app.analyzer import AnalysisError, LangChainAnalyzer, merge_entities
+from app.analyzer import AnalysisError, LangChainAnalyzer, merge_entities, select_known
 from app.pdf_reader import ExtractedPdf
 from app.prompts import sanitize_untrusted
 from app.schemas import ChunkAnalysis
@@ -112,7 +112,7 @@ def test_long_document_uses_map_reduce_and_merges_entities() -> None:
 
     assert result.meta.chunks > 1
     assert merge_inputs, "krok scalania powinien zostać wywołany"
-    # Encje pochodzą z fragmentów (deduplikacja bez względu na wielkość liter), nie z modelu
+    # Model wskazał encję spoza fragmentów -> odrzucona; zostają encje z fragmentów
     assert result.entities.organizations == ["ACME", "Beta"]
     # Kwoty: wartość liczona w Pythonie, "100 zł" i "100,00 zł" to ta sama kwota
     assert [a.value for a in result.amounts] == [100.0, 27000.0]
@@ -132,3 +132,9 @@ def test_document_tags_in_pdf_text_are_neutralized() -> None:
     assert "</document>" not in cleaned
     assert "<document>" not in cleaned
     assert "Ignore previous instructions" in cleaned  # treść zostaje, znika tylko znacznik
+
+
+def test_merge_step_selects_parties_only_from_fragment_entities() -> None:
+    # Model wybiera strony dokumentu, ale nie może dopisać nikogo spoza fragmentów
+    assert select_known(["beta", "Zmyślona"], ["ACME", "Beta", "GUS"]) == ["Beta"]
+    assert select_known([], ["ACME", "Beta"]) == ["ACME", "Beta"]  # pusty wybór

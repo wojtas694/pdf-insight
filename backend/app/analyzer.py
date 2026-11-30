@@ -89,6 +89,24 @@ def merge_entities(parts: list[ChunkAnalysis]) -> Entities:
     )
 
 
+def select_known(chosen: list[str], candidates: list[str]) -> list[str]:
+    """Wybór modelu ograniczony do kandydatów z fragmentów (model niczego nie dopisze).
+
+    Pusty wybór = model nie wskazał nikogo, więc zostają wszyscy kandydaci.
+    """
+    by_key = {c.strip().casefold(): c for c in candidates}
+    selected = _unique(by_key[k] for c in chosen if (k := c.strip().casefold()) in by_key)
+    return selected or candidates
+
+
+def select_entities(merged: Entities, parts: list[ChunkAnalysis]) -> Entities:
+    candidates = merge_entities(parts)
+    return Entities(
+        organizations=select_known(merged.organizations, candidates.organizations),
+        people=select_known(merged.people, candidates.people),
+    )
+
+
 def merge_amounts(parts: list[ChunkAnalysis]) -> list[AmountMention]:
     # Duplikaty usuwa resolve_amounts – dopiero po policzeniu wartości da się je porównać
     return [a for p in parts for a in p.amounts]
@@ -199,10 +217,11 @@ class LangChainAnalyzer:
             {"file_name": file_name, "pages": pages, "notes": sanitize_untrusted(notes)},
             DocumentAnalysis,
         )
-        # Encje, kwoty i daty: deterministyczna unia wyników wszystkich fragmentów
+        # Encje: model wybiera strony dokumentu, ale tylko spośród encji z fragmentów.
+        # Kwoty i daty: deterministyczna unia wyników wszystkich fragmentów.
         return merged.model_copy(
             update={
-                "entities": merge_entities(parts),
+                "entities": select_entities(merged.entities, parts),
                 "amounts": merge_amounts(parts),
                 "dates": merge_dates(parts),
             }

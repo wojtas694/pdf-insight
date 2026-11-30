@@ -39,8 +39,14 @@ class StrictModel(BaseModel):
 
 
 class Entities(StrictModel):
-    organizations: list[str] = Field(description="Firmy, instytucje i organizacje z dokumentu.")
-    people: list[str] = Field(description="Imiona i nazwiska osób fizycznych z dokumentu.")
+    organizations: list[str] = Field(
+        description="Tylko strony dokumentu (np. strony umowy, sprzedawca i nabywca), "
+        "bez podmiotów jedynie wspomnianych (produkty, urzędy, banki, podwykonawcy)."
+    )
+    people: list[str] = Field(
+        description="Osoby działające w imieniu stron (reprezentanci, sygnatariusze, "
+        "osoby kontaktowe), w mianowniku."
+    )
 
 
 class AmountMention(StrictModel):
