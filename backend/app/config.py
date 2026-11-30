@@ -35,6 +35,10 @@ class Settings(BaseSettings):
     rate_limit_per_ip: int = 10
     rate_limit_window_seconds: int = 600
     daily_request_limit: int = 300
+    # Adres IP klienta z nagłówka True-Client-IP / CF-Connecting-IP (ustawia go Cloudflare
+    # przed Renderem). Włączać TYLKO za takim serwerem pośredniczącym – bez niego nagłówek
+    # podaje sam klient i mógłby obejść limit. X-Forwarded-For na Renderze da się podrobić.
+    trust_proxy_headers: bool = False
 
     @property
     def origins(self) -> list[str]:

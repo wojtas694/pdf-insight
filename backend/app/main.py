@@ -58,6 +58,19 @@ class BodySizeLimitMiddleware:
         await self.app(scope, receive, send)
 
 
+CLIENT_IP_HEADERS = ("true-client-ip", "cf-connecting-ip")
+
+
+def client_ip(request: Request, trust_proxy_headers: bool) -> str:
+    """Adres IP użytkownika do limitu żądań."""
+    if trust_proxy_headers:
+        for header in CLIENT_IP_HEADERS:
+            value = request.headers.get(header, "").strip()
+            if value:
+                return value
+    return request.client.host if request.client else "unknown"
+
+
 @lru_cache
 def get_analyzer() -> Analyzer:
     settings = get_settings()
@@ -110,8 +123,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         page_reader: Annotated[PageReader | None, Depends(get_page_reader)],
     ) -> AnalysisResult:
         # 1. Limity żądań: na adres IP oraz globalny dzienny (ochrona budżetu API)
-        client_ip = request.client.host if request.client else "unknown"
-        retry_after = ip_limiter.hit(client_ip)
+        retry_after = ip_limiter.hit(client_ip(request, settings.trust_proxy_headers))
         if retry_after is not None:
             raise ApiError(
                 429,

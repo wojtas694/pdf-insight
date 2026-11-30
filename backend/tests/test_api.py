@@ -40,6 +40,7 @@ def build_client(
     analyzer: FakeAnalyzer | None = None,
     rate_limit_per_ip: int = 10,
     page_reader: PageReader | None = None,
+    trust_proxy_headers: bool = False,
 ) -> TestClient:
     # _env_file=None: testy nie czytają lokalnego .env (np. prawdziwego klucza API)
     settings = Settings(
@@ -47,6 +48,7 @@ def build_client(
         allowed_origins=ORIGIN,
         max_file_mb=1,
         rate_limit_per_ip=rate_limit_per_ip,
+        trust_proxy_headers=trust_proxy_headers,
     )
     app = create_app(settings)
     app.dependency_overrides[get_analyzer] = lambda: analyzer or FakeAnalyzer()
@@ -148,3 +150,22 @@ def test_browser_can_read_processing_headers(client: TestClient) -> None:
     )
     exposed = response.headers["access-control-expose-headers"].lower()
     assert {"x-truncated", "x-ocr-pages", "x-unread-pages"} <= set(exposed.split(", "))
+
+
+def post_as(c: TestClient, ip: str) -> int:
+    headers = {"True-Client-IP": ip}
+    files = {"file": ("a.txt", b"x")}  # 415 – limit liczy żądanie, bez wywołania AI
+    return c.post("/api/analyze", files=files, headers=headers).status_code
+
+
+def test_behind_proxy_rate_limit_uses_true_client_ip() -> None:
+    with build_client(rate_limit_per_ip=1, trust_proxy_headers=True) as c:
+        assert post_as(c, "1.1.1.1") == 415
+        assert post_as(c, "1.1.1.1") == 429  # ten sam użytkownik
+        assert post_as(c, "2.2.2.2") == 415  # inny użytkownik ma własny limit
+
+
+def test_without_proxy_client_cannot_bypass_limit_with_header() -> None:
+    with build_client(rate_limit_per_ip=1) as c:
+        assert post_as(c, "1.1.1.1") == 415
+        assert post_as(c, "2.2.2.2") == 429  # podrobiony nagłówek jest ignorowany
