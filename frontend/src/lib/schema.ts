@@ -48,6 +48,9 @@ export const analysisResultSchema = z.object({
       chunks: z.number().int().positive(),
       characters: z.number().int().nonnegative(),
       truncated: z.boolean(),
+      // Opcjonalne: wpisy historii zapisane przed dodaniem OCR nie mają tych pól
+      ocrPages: z.array(z.number().int().positive()).optional(),
+      unreadPages: z.array(z.number().int().positive()).optional(),
       generatedAt: z.string(),
     })
     .optional(),

@@ -22,6 +22,8 @@ export function sampleResult(): AnalysisResult {
       chunks: 1,
       characters: 1000,
       truncated: false,
+      ocrPages: [],
+      unreadPages: [],
       generatedAt: '2026-11-30T12:00:00+00:00',
     },
   }

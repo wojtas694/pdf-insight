@@ -12,6 +12,18 @@ describe('analysisResultSchema', () => {
     expect(analysisResultSchema.safeParse(withoutMeta).success).toBe(true)
   })
 
+  it('akceptuje starszy wpis historii bez pól OCR w meta', () => {
+    const data = sampleResult()
+    if (!data.meta) throw new Error('fixture bez meta')
+    const { ocrPages: _ocr, unreadPages: _unread, ...oldMeta } = data.meta
+    expect(parseAnalysisResult({ ...data, meta: oldMeta })).not.toBeNull()
+  })
+
+  it('odrzuca niepoprawne numery stron OCR', () => {
+    const data = sampleResult()
+    expect(parseAnalysisResult({ ...data, meta: { ...data.meta, ocrPages: [0] } })).toBeNull()
+  })
+
   it('akceptuje brak informacji jako null i puste listy', () => {
     const data = sampleResult()
     data.document.date = null

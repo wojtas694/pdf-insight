@@ -20,6 +20,8 @@ interface ResultViewProps {
 
 export function ResultView({ result }: ResultViewProps) {
   const { document: doc, entities } = result
+  const ocrPages = result.meta?.ocrPages ?? []
+  const unreadPages = result.meta?.unreadPages ?? []
 
   return (
     <div className="results">
@@ -52,6 +54,22 @@ export function ResultView({ result }: ResultViewProps) {
             <dd>{doc.date ? formatDate(doc.date) : '—'}</dd>
           </div>
         </dl>
+        {ocrPages.length > 0 && (
+          <p className="notice">
+            <AlertIcon width={16} height={16} />
+            {ocrPages.length === 1 ? 'Strona' : 'Strony'} {ocrPages.join(', ')}{' '}
+            {ocrPages.length === 1 ? 'była skanem' : 'były skanami'} – tekst odczytano z obrazu
+            (OCR) i może zawierać błędy.
+          </p>
+        )}
+        {unreadPages.length > 0 && (
+          <p className="notice">
+            <AlertIcon width={16} height={16} />
+            Nie udało się odczytać{' '}
+            {unreadPages.length === 1 ? 'zeskanowanej strony' : 'zeskanowanych stron'}{' '}
+            {unreadPages.join(', ')} – nie zostały uwzględnione w analizie.
+          </p>
+        )}
         {result.meta?.truncated && (
           <p className="notice">
             <AlertIcon width={16} height={16} /> Dokument był bardzo długi – przeanalizowano jego
