@@ -1,0 +1,152 @@
+"""API PDF Insight (FastAPI).
+
+Endpointy:
+- GET  /health        – sprawdzenie stanu (używa go też „budzik” cron-job.org i frontend)
+- POST /api/analyze   – przyjmuje plik PDF (multipart, pole „file”), zwraca AnalysisResult
+"""
+
+import logging
+from functools import lru_cache
+from typing import Annotated
+
+import openai
+from fastapi import Depends, FastAPI, File, Request, UploadFile
+from fastapi.concurrency import run_in_threadpool
+from fastapi.middleware.cors import CORSMiddleware
+from starlette.types import ASGIApp, Receive, Scope, Send
+
+from app.analyzer import AnalysisError, Analyzer, build_openai_analyzer
+from app.config import Settings, get_settings
+from app.errors import ApiError, error_response, register_error_handlers
+from app.pdf_reader import PdfError, extract_text
+from app.rate_limit import RateLimiter
+from app.schemas import AnalysisResult
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+logger = logging.getLogger("pdf_insight")
+
+ANALYZE_PATH = "/api/analyze"
+MULTIPART_OVERHEAD = 64 * 1024  # zapas na nagłówki multipart ponad sam plik
+
+
+class BodySizeLimitMiddleware:
+    """Odrzuca zbyt duże żądania na podstawie Content-Length, ZANIM serwer wczyta ciało."""
+
+    def __init__(self, app: ASGIApp, max_bytes: int) -> None:
+        self.app = app
+        self.max_bytes = max_bytes
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "http" and scope["path"] == ANALYZE_PATH and scope["method"] == "POST":
+            headers = dict(scope["headers"])
+            length = headers.get(b"content-length")
+            if length is None or not length.isdigit():
+                response = error_response(411, "length_required", "Brak nagłówka Content-Length.")
+                await response(scope, receive, send)
+                return
+            if int(length) > self.max_bytes:
+                response = error_response(413, "file_too_large", "Plik jest za duży.")
+                await response(scope, receive, send)
+                return
+        await self.app(scope, receive, send)
+
+
+@lru_cache
+def get_analyzer() -> Analyzer:
+    settings = get_settings()
+    if settings.openai_api_key is None:
+        raise ApiError(503, "not_configured", "Serwer nie jest skonfigurowany (brak klucza API).")
+    return build_openai_analyzer(settings)
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    settings = settings or get_settings()
+    ip_limiter = RateLimiter(settings.rate_limit_per_ip, settings.rate_limit_window_seconds)
+    daily_limiter = RateLimiter(settings.daily_request_limit, 24 * 60 * 60)
+
+    app = FastAPI(title="PDF Insight API", version="1.0.0")
+    register_error_handlers(app)
+
+    # Kolejność: ostatnio dodany middleware jest zewnętrzny. CORS jest na zewnątrz,
+    # więc także odpowiedzi 411/413 mają nagłówki CORS i frontend może odczytać komunikat.
+    app.add_middleware(
+        BodySizeLimitMiddleware, max_bytes=settings.max_file_bytes + MULTIPART_OVERHEAD
+    )
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.origins,
+        allow_methods=["GET", "POST"],
+        allow_headers=["Content-Type"],
+        max_age=600,
+    )
+
+    @app.get("/health")
+    async def health() -> dict[str, str]:
+        return {"status": "ok"}
+
+    @app.post(ANALYZE_PATH, response_model=AnalysisResult)
+    async def analyze(
+        request: Request,
+        file: Annotated[UploadFile, File(description="Plik PDF do analizy")],
+        analyzer: Annotated[Analyzer, Depends(get_analyzer)],
+    ) -> AnalysisResult:
+        # 1. Limity żądań: na adres IP oraz globalny dzienny (ochrona budżetu API)
+        client_ip = request.client.host if request.client else "unknown"
+        retry_after = ip_limiter.hit(client_ip)
+        if retry_after is not None:
+            raise ApiError(
+                429,
+                "rate_limited",
+                f"Zbyt wiele analiz. Spróbuj ponownie za {int(retry_after) // 60 + 1} min.",
+                headers={"Retry-After": str(int(retry_after))},
+            )
+        if daily_limiter.hit("global") is not None:
+            raise ApiError(429, "daily_limit", "Dzienny limit analiz został wyczerpany.")
+
+        # 2. Walidacja pliku: rozszerzenie, rozmiar (sygnaturę %PDF sprawdza extract_text)
+        file_name = file.filename or "dokument.pdf"
+        if not file_name.lower().endswith(".pdf"):
+            raise ApiError(415, "not_pdf", "Obsługiwane są wyłącznie pliki PDF.")
+        data = await file.read(settings.max_file_bytes + 1)
+        if len(data) > settings.max_file_bytes:
+            raise ApiError(
+                413, "file_too_large", f"Plik jest za duży (maks. {settings.max_file_mb} MB)."
+            )
+        if not data:
+            raise ApiError(400, "empty_file", "Przesłany plik jest pusty.")
+
+        # 3. Ekstrakcja tekstu (operacja CPU – w osobnym wątku, by nie blokować serwera)
+        try:
+            pdf = await run_in_threadpool(extract_text, data, settings.max_text_chars)
+        except PdfError as exc:
+            raise ApiError(422, exc.code, exc.message) from exc
+
+        # 4. Analiza AI
+        try:
+            result = await analyzer.analyze(pdf, file_name)
+        except AnalysisError as exc:
+            raise ApiError(
+                502, "invalid_ai_response", "Model AI zwrócił niepoprawne dane. Spróbuj ponownie."
+            ) from exc
+        except openai.RateLimitError as exc:
+            raise ApiError(
+                503, "ai_busy", "Usługa AI jest przeciążona. Spróbuj za chwilę."
+            ) from exc
+        except openai.APITimeoutError as exc:
+            raise ApiError(504, "ai_timeout", "Usługa AI nie odpowiedziała na czas.") from exc
+        except openai.APIError as exc:
+            logger.error("Błąd API OpenAI: %s", exc)
+            raise ApiError(502, "ai_error", "Usługa AI jest chwilowo niedostępna.") from exc
+
+        logger.info(
+            "Analiza OK: stron=%d znaków=%d fragmentów=%d",
+            result.document.pages,
+            result.meta.characters,
+            result.meta.chunks,
+        )
+        return result
+
+    return app
+
+
+app = create_app()

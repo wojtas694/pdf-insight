@@ -1,0 +1,49 @@
+"""Konfiguracja aplikacji wczytywana ze zmiennych środowiskowych (lub pliku .env)."""
+
+from functools import lru_cache
+
+from pydantic import SecretStr
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+
+    # OpenAI – klucz istnieje wyłącznie po stronie serwera
+    openai_api_key: SecretStr | None = None
+    openai_model: str = "gpt-5.4-mini"
+    openai_reasoning_effort: str | None = None
+    openai_timeout_seconds: float = 40.0
+
+    # CORS – lista domen rozdzielona przecinkami
+    allowed_origins: str = "http://localhost:5173"
+
+    # Limity wejścia i dzielenia długich dokumentów
+    max_file_mb: int = 10
+    max_text_chars: int = 150_000
+    chunk_size: int = 24_000
+    chunk_overlap: int = 500
+    max_concurrency: int = 6
+
+    # Ochrona przed nadużyciami (i przed wyczerpaniem środków na koncie OpenAI)
+    rate_limit_per_ip: int = 10
+    rate_limit_window_seconds: int = 600
+    daily_request_limit: int = 300
+
+    @property
+    def origins(self) -> list[str]:
+        return [o.strip().rstrip("/") for o in self.allowed_origins.split(",") if o.strip()]
+
+    @property
+    def max_file_bytes(self) -> int:
+        return self.max_file_mb * 1024 * 1024
+
+    @property
+    def reasoning_effort(self) -> str | None:
+        # Pusta wartość w .env oznacza „nie wysyłaj parametru”
+        return self.openai_reasoning_effort or None
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
