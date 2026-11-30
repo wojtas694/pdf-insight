@@ -1,17 +1,36 @@
 """Wspólne dane i narzędzia testowe."""
 
+from io import BytesIO
 from typing import Any
 
 from fpdf import FPDF
+from PIL import Image, ImageDraw
+
+SCAN = None  # oznaczenie strony-skanu w make_pdf
 
 
-def make_pdf(pages: list[str]) -> bytes:
-    """Tworzy prawdziwy PDF z warstwą tekstową (czcionka Helvetica – tylko znaki ASCII)."""
+def _scan_image() -> BytesIO:
+    """Obraz „zeskanowanej” strony: sam obraz, bez warstwy tekstowej."""
+    image = Image.new("RGB", (400, 560), "white")
+    ImageDraw.Draw(image).rectangle((40, 40, 360, 120), fill="black")
+    buffer = BytesIO()
+    image.save(buffer, "JPEG")
+    buffer.seek(0)
+    return buffer
+
+
+def make_pdf(pages: list[str | None]) -> bytes:
+    """Tworzy prawdziwy PDF z warstwą tekstową (czcionka Helvetica – tylko znaki ASCII).
+
+    Strona `SCAN` (None) zawiera wyłącznie obraz – tak wygląda skan w PDF.
+    """
     pdf = FPDF()
     pdf.set_font("Helvetica", size=12)
     for text in pages:
         pdf.add_page()
-        if text:
+        if text is SCAN:
+            pdf.image(_scan_image(), x=10, y=10, w=190)
+        elif text:
             pdf.multi_cell(0, 8, text)
     return bytes(pdf.output())
 

@@ -26,6 +26,11 @@ class Settings(BaseSettings):
     chunk_overlap: int = 500
     max_concurrency: int = 6
 
+    # OCR stron bez warstwy tekstowej (skanów) przez model wizyjny OpenAI
+    ocr_enabled: bool = True
+    max_ocr_pages: int = 10  # limit kosztu i czasu: dalsze skany są pomijane
+    ocr_dpi: int = 150  # A4 przy 150 DPI = ok. 1240x1754 px – czytelne i niezbyt duże
+
     # Ochrona przed nadużyciami (i przed wyczerpaniem środków na koncie OpenAI)
     rate_limit_per_ip: int = 10
     rate_limit_window_seconds: int = 600

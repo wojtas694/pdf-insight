@@ -138,6 +138,8 @@ class AnalysisMeta(StrictModel):
     chunks: int = Field(ge=1)
     characters: int = Field(ge=0)
     truncated: bool
+    ocrPages: list[int]  # strony odczytane ze skanu przez OCR (numeracja od 1)
+    unreadPages: list[int]  # strony-skany, których nie udało się odczytać
     generatedAt: str
 
 

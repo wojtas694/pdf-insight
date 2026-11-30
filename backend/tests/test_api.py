@@ -8,10 +8,11 @@ from fastapi.testclient import TestClient
 from app.amounts import resolve_amounts
 from app.analyzer import AnalysisError
 from app.config import Settings
-from app.main import create_app, get_analyzer
+from app.main import create_app, get_analyzer, get_page_reader
+from app.ocr import PageReader
 from app.pdf_reader import ExtractedPdf
 from app.schemas import AnalysisMeta, AnalysisResult, DocumentAnalysis, DocumentInfo
-from tests.helpers import make_pdf, valid_analysis
+from tests.helpers import SCAN, make_pdf, valid_analysis
 
 ORIGIN = "https://example.github.io"
 
@@ -33,12 +34,22 @@ class FakeAnalyzer:
             dates=a.dates,
             keywords=a.keywords,
             meta=AnalysisMeta(
-                model="fake", chunks=1, characters=len(pdf.text), truncated=False, generatedAt="x"
+                model="fake",
+                chunks=1,
+                characters=len(pdf.text),
+                truncated=False,
+                ocrPages=list(pdf.ocr_pages),
+                unreadPages=list(pdf.unread_pages),
+                generatedAt="x",
             ),
         )
 
 
-def build_client(analyzer: FakeAnalyzer | None = None, rate_limit_per_ip: int = 10) -> TestClient:
+def build_client(
+    analyzer: FakeAnalyzer | None = None,
+    rate_limit_per_ip: int = 10,
+    page_reader: PageReader | None = None,
+) -> TestClient:
     # _env_file=None: testy nie czytają lokalnego .env (np. prawdziwego klucza API)
     settings = Settings(
         _env_file=None,
@@ -48,6 +59,8 @@ def build_client(analyzer: FakeAnalyzer | None = None, rate_limit_per_ip: int = 
     )
     app = create_app(settings)
     app.dependency_overrides[get_analyzer] = lambda: analyzer or FakeAnalyzer()
+    # OCR też podmieniamy – testy nigdy nie wołają prawdziwego OpenAI
+    app.dependency_overrides[get_page_reader] = lambda: page_reader
     return TestClient(app)
 
 
@@ -119,3 +132,18 @@ def test_cors_allows_only_configured_origin(client: TestClient) -> None:
     other = client.get("/health", headers={"Origin": "https://evil.example.com"})
     assert allowed.headers.get("access-control-allow-origin") == ORIGIN
     assert "access-control-allow-origin" not in other.headers
+
+
+class FakePageReader:
+    async def read_page(self, image: bytes, page_number: int) -> str:
+        return "Aneks nr 1: abonament 13100 PLN"
+
+
+def test_scanned_page_is_read_by_ocr_and_reported_in_meta() -> None:
+    data = make_pdf(["Service agreement between ACME and Example.", SCAN])
+    with build_client(page_reader=FakePageReader()) as c:
+        response = c.post("/api/analyze", files={"file": ("umowa.pdf", data)})
+    assert response.status_code == 200
+    meta = response.json()["meta"]
+    assert meta["ocrPages"] == [2]
+    assert meta["unreadPages"] == []

@@ -11,14 +11,14 @@ from typing import Annotated
 
 import openai
 from fastapi import Depends, FastAPI, File, Request, UploadFile
-from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from app.analyzer import AnalysisError, Analyzer, build_openai_analyzer
 from app.config import Settings, get_settings
 from app.errors import ApiError, error_response, register_error_handlers
-from app.pdf_reader import PdfError, extract_text
+from app.ocr import PageReader, build_openai_page_reader, extract_document
+from app.pdf_reader import PdfError
 from app.rate_limit import RateLimiter
 from app.schemas import AnalysisResult
 
@@ -59,6 +59,15 @@ def get_analyzer() -> Analyzer:
     return build_openai_analyzer(settings)
 
 
+@lru_cache
+def get_page_reader() -> PageReader | None:
+    """OCR skanów; None = wyłączony (strony-skany zostaną pominięte)."""
+    settings = get_settings()
+    if not settings.ocr_enabled or settings.openai_api_key is None:
+        return None
+    return build_openai_page_reader(settings)
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
     ip_limiter = RateLimiter(settings.rate_limit_per_ip, settings.rate_limit_window_seconds)
@@ -89,6 +98,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         request: Request,
         file: Annotated[UploadFile, File(description="Plik PDF do analizy")],
         analyzer: Annotated[Analyzer, Depends(get_analyzer)],
+        page_reader: Annotated[PageReader | None, Depends(get_page_reader)],
     ) -> AnalysisResult:
         # 1. Limity żądań: na adres IP oraz globalny dzienny (ochrona budżetu API)
         client_ip = request.client.host if request.client else "unknown"
@@ -115,9 +125,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if not data:
             raise ApiError(400, "empty_file", "Przesłany plik jest pusty.")
 
-        # 3. Ekstrakcja tekstu (operacja CPU – w osobnym wątku, by nie blokować serwera)
+        # 3. Ekstrakcja tekstu: warstwa tekstowa (pypdf), a dla stron-skanów OCR (model wizyjny)
         try:
-            pdf = await run_in_threadpool(extract_text, data, settings.max_text_chars)
+            pdf = await extract_document(data, settings, page_reader)
         except PdfError as exc:
             raise ApiError(422, exc.code, exc.message) from exc
 
@@ -139,10 +149,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise ApiError(502, "ai_error", "Usługa AI jest chwilowo niedostępna.") from exc
 
         logger.info(
-            "Analiza OK: stron=%d znaków=%d fragmentów=%d",
+            "Analiza OK: stron=%d znaków=%d fragmentów=%d OCR=%s pominięte=%s",
             result.document.pages,
             result.meta.characters,
             result.meta.chunks,
+            result.meta.ocrPages,
+            result.meta.unreadPages,
         )
         return result
 

@@ -20,7 +20,7 @@ plugins = ["pydantic.mypy"]
 exclude = ["\\.venv"]
 
 [[tool.mypy.overrides]]
-module = ["fpdf.*"]
+module = ["fpdf.*", "pypdfium2", "pypdfium2.*"]  # biblioteki bez podpowiedzi typów
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

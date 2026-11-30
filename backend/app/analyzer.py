@@ -158,6 +158,8 @@ class LangChainAnalyzer:
                 chunks=len(chunks),
                 characters=len(pdf.text),
                 truncated=pdf.truncated,
+                ocrPages=list(pdf.ocr_pages),
+                unreadPages=list(pdf.unread_pages),
                 generatedAt=dt.datetime.now(dt.UTC).isoformat(timespec="seconds"),
             ),
         )
