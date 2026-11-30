@@ -1,0 +1,24 @@
+# Sekrety – nigdy nie trafiają do repozytorium
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Node / frontend
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+
+# System / edytory
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
