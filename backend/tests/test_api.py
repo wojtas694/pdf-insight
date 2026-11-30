@@ -1,0 +1,120 @@
+"""Testy endpointów HTTP z atrapą analizatora (bez wywołań OpenAI)."""
+
+from collections.abc import Iterator
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.analyzer import AnalysisError
+from app.config import Settings
+from app.main import create_app, get_analyzer
+from app.pdf_reader import ExtractedPdf
+from app.schemas import AnalysisMeta, AnalysisResult, DocumentAnalysis, DocumentInfo
+from tests.helpers import make_pdf, valid_analysis
+
+ORIGIN = "https://example.github.io"
+
+
+class FakeAnalyzer:
+    def __init__(self, fail: bool = False) -> None:
+        self.fail = fail
+
+    async def analyze(self, pdf: ExtractedPdf, file_name: str) -> AnalysisResult:
+        if self.fail:
+            raise AnalysisError("zła odpowiedź")
+        a = DocumentAnalysis.model_validate(valid_analysis())
+        return AnalysisResult(
+            document=DocumentInfo(fileName=file_name, pages=pdf.pages, **a.document.model_dump()),
+            summary=a.summary,
+            keyPoints=a.keyPoints,
+            entities=a.entities,
+            amounts=a.amounts,
+            dates=a.dates,
+            keywords=a.keywords,
+            meta=AnalysisMeta(
+                model="fake", chunks=1, characters=len(pdf.text), truncated=False, generatedAt="x"
+            ),
+        )
+
+
+def build_client(analyzer: FakeAnalyzer | None = None, rate_limit_per_ip: int = 10) -> TestClient:
+    # _env_file=None: testy nie czytają lokalnego .env (np. prawdziwego klucza API)
+    settings = Settings(
+        _env_file=None,
+        allowed_origins=ORIGIN,
+        max_file_mb=1,
+        rate_limit_per_ip=rate_limit_per_ip,
+    )
+    app = create_app(settings)
+    app.dependency_overrides[get_analyzer] = lambda: analyzer or FakeAnalyzer()
+    return TestClient(app)
+
+
+@pytest.fixture
+def client() -> Iterator[TestClient]:
+    with build_client() as c:
+        yield c
+
+
+PDF_BYTES = make_pdf(["Service agreement between ACME and Example. Fee 12500 PLN."])
+
+
+def test_health(client: TestClient) -> None:
+    assert client.get("/health").json() == {"status": "ok"}
+
+
+def test_analyze_returns_schema_compliant_result(client: TestClient) -> None:
+    response = client.post("/api/analyze", files={"file": ("umowa.pdf", PDF_BYTES)})
+    assert response.status_code == 200
+    body = response.json()
+    AnalysisResult.model_validate(body)
+    assert body["document"]["fileName"] == "umowa.pdf"
+    assert body["document"]["pages"] == 1
+
+
+def test_rejects_non_pdf_extension(client: TestClient) -> None:
+    response = client.post("/api/analyze", files={"file": ("a.txt", b"hello")})
+    assert response.status_code == 415
+    assert response.json()["error"]["code"] == "not_pdf"
+
+
+def test_rejects_fake_pdf_by_signature(client: TestClient) -> None:
+    response = client.post("/api/analyze", files={"file": ("a.pdf", b"not really a pdf")})
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "not_pdf"
+
+
+def test_rejects_too_large_file(client: TestClient) -> None:
+    big = b"%PDF-" + b"0" * (2 * 1024 * 1024)
+    response = client.post("/api/analyze", files={"file": ("big.pdf", big)})
+    assert response.status_code == 413
+    assert response.json()["error"]["code"] == "file_too_large"
+
+
+def test_missing_file_gives_polish_message(client: TestClient) -> None:
+    response = client.post("/api/analyze", data={"x": "y"})
+    assert response.status_code == 422
+    assert "PDF" in response.json()["error"]["message"]
+
+
+def test_invalid_ai_response_maps_to_502() -> None:
+    with build_client(FakeAnalyzer(fail=True)) as c:
+        response = c.post("/api/analyze", files={"file": ("a.pdf", PDF_BYTES)})
+    assert response.status_code == 502
+    assert response.json()["error"]["code"] == "invalid_ai_response"
+
+
+def test_rate_limit_per_ip() -> None:
+    with build_client(rate_limit_per_ip=2) as c:
+        codes = [
+            c.post("/api/analyze", files={"file": ("a.pdf", PDF_BYTES)}).status_code
+            for _ in range(3)
+        ]
+    assert codes == [200, 200, 429]
+
+
+def test_cors_allows_only_configured_origin(client: TestClient) -> None:
+    allowed = client.get("/health", headers={"Origin": ORIGIN})
+    other = client.get("/health", headers={"Origin": "https://evil.example.com"})
+    assert allowed.headers.get("access-control-allow-origin") == ORIGIN
+    assert "access-control-allow-origin" not in other.headers
