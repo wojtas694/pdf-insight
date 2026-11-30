@@ -53,6 +53,12 @@ def test_space_does_not_glue_unrelated_numbers() -> None:
     assert parse_amount("2026 15 zł") == 15.0
 
 
+def test_percentages_are_not_amounts() -> None:
+    assert parse_amount("30%") is None
+    assert parse_amount("30 %") is None
+    assert parse_amount("VAT 23% = 42 435,00 zł") == 42435.0  # kwota obok procentu
+
+
 def test_returns_none_without_digits() -> None:
     assert parse_amount("bezpłatnie") is None
 
@@ -77,3 +83,8 @@ def test_resolve_amounts_deduplicates_and_skips_unreadable() -> None:
         (27000.0, "PLN", "Rata"),
         (40.0, "EUR", "rekompensata"),
     ]
+
+
+def test_resolve_amounts_replaces_unknown_currency_with_null() -> None:
+    [amount] = resolve_amounts([AmountMention(text="100", currency="ABC", context="x")])
+    assert amount.currency is None  # zmyślony kod -> „waluta nieznana”, nie błąd analizy

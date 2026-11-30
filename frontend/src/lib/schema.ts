@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { ISO_4217_CODES } from './currencies'
 
 /**
  * Schemat wyniku analizy – lustrzane odbicie modeli Pydantic z backendu (sekcja 04 briefu).
@@ -9,7 +10,10 @@ export const DOCUMENT_TYPES = ['faktura', 'umowa', 'oferta', 'raport', 'inne'] a
 
 const isoDate = z.iso.date() // RRRR-MM-DD, sprawdza też, czy dzień istnieje
 const languageCode = z.string().regex(/^[a-z]{2}$/, 'Kod języka ISO 639-1')
-const currencyCode = z.string().regex(/^[A-Z]{3}$/, 'Kod waluty ISO 4217')
+const currencyCode = z
+  .string()
+  .regex(/^[A-Z]{3}$/, 'Kod waluty ISO 4217')
+  .refine((code) => ISO_4217_CODES.has(code), 'Nieznany kod waluty ISO 4217')
 
 export const amountSchema = z.object({
   value: z.number().finite(),
@@ -51,7 +55,7 @@ export const analysisResultSchema = z.object({
       // Opcjonalne: wpisy historii zapisane przed dodaniem OCR nie mają tych pól
       ocrPages: z.array(z.number().int().positive()).optional(),
       unreadPages: z.array(z.number().int().positive()).optional(),
-      generatedAt: z.string(),
+      generatedAt: z.iso.datetime({ offset: true }), // ISO 8601 ze strefą czasową
     })
     .optional(),
 })

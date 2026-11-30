@@ -14,6 +14,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.currencies import is_iso_4217
+
 DocumentType = Literal["faktura", "umowa", "oferta", "raport", "inne"]
 
 ISO_DATE_PATTERN = r"^\d{4}-\d{2}-\d{2}$"  # ISO 8601 (data dzienna)
@@ -25,6 +27,20 @@ def _check_real_date(value: str | None) -> str | None:
     """Wzorzec sprawdza format, a ta funkcja – czy data istnieje (np. odrzuca 2026-02-31)."""
     if value is not None:
         dt.date.fromisoformat(value)
+    return value
+
+
+def _check_currency(value: str | None) -> str | None:
+    """Wzorzec sprawdza format (3 wielkie litery), a ta funkcja – czy kod istnieje w ISO 4217."""
+    if value is not None and not is_iso_4217(value):
+        raise ValueError(f"Nieznany kod waluty ISO 4217: {value}")
+    return value
+
+
+def _check_iso_datetime(value: str) -> str:
+    """Data i czas ISO 8601 ze strefą czasową, np. 2026-11-30T12:00:00+00:00."""
+    if dt.datetime.fromisoformat(value).tzinfo is None:
+        raise ValueError("Brak strefy czasowej w dacie ISO 8601")
     return value
 
 
@@ -71,6 +87,8 @@ class Amount(StrictModel):
     value: float
     currency: str | None = Field(pattern=CURRENCY_PATTERN)
     context: str
+
+    _valid_currency = field_validator("currency")(_check_currency)
 
 
 class DateMention(StrictModel):
@@ -136,6 +154,8 @@ class DocumentInfo(StrictModel):
     title: str | None
     date: str | None = Field(pattern=ISO_DATE_PATTERN)
 
+    _valid_date = field_validator("date")(_check_real_date)
+
 
 class AnalysisMeta(StrictModel):
     """Pole dodatkowe (brief pozwala dodawać pola) – przejrzystość przetwarzania."""
@@ -147,6 +167,8 @@ class AnalysisMeta(StrictModel):
     ocrPages: list[int]  # strony odczytane ze skanu przez OCR (numeracja od 1)
     unreadPages: list[int]  # strony-skany, których nie udało się odczytać
     generatedAt: str
+
+    _valid_generated_at = field_validator("generatedAt")(_check_iso_datetime)
 
 
 class AnalysisResult(StrictModel):

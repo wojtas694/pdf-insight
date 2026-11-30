@@ -9,6 +9,7 @@ import logging
 import re
 from collections.abc import Iterable
 
+from app.currencies import is_iso_4217
 from app.schemas import Amount, AmountMention
 
 logger = logging.getLogger(__name__)
@@ -78,7 +79,12 @@ def _to_plain_number(token: str, has_multiplier: bool) -> float:
 def parse_amount(text: str) -> float | None:
     """Zamienia zapis kwoty z dokumentu na liczbę; None, gdy w tekście nie ma liczby."""
     normalized = _SPACES_RE.sub(" ", text).strip()
-    matches = list(_NUMBER_RE.finditer(normalized))
+    # Procenty (np. "30%") nie są kwotami pieniężnymi
+    matches = [
+        m
+        for m in _NUMBER_RE.finditer(normalized)
+        if not normalized[m.end() :].lstrip().startswith("%")
+    ]
     if not matches:
         return None
     # Pierwsza liczba stojąca przy walucie/mnożniku; gdy żadnej takiej nie ma – pierwsza w ogóle
@@ -109,6 +115,10 @@ def resolve_amounts(mentions: Iterable[AmountMention]) -> list[Amount]:
             continue
         # Waluta zapisana przy kwocie jest pewniejsza niż odpowiedź modelu
         currency = detect_currency(mention.text) or mention.currency
+        if currency is not None and not is_iso_4217(currency):
+            # Kod spoza ISO 4217 (np. zmyślony) -> „waluta nieznana” zamiast błędu całej analizy
+            logger.warning("Nieznany kod waluty %r – zapisano null", currency)
+            currency = None
         key = (value, currency, mention.context.strip().casefold())
         if key not in seen:
             seen.add(key)

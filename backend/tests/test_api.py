@@ -40,7 +40,7 @@ class FakeAnalyzer:
                 truncated=False,
                 ocrPages=list(pdf.ocr_pages),
                 unreadPages=list(pdf.unread_pages),
-                generatedAt="x",
+                generatedAt="2026-11-30T12:00:00+00:00",
             ),
         )
 

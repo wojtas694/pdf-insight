@@ -1,7 +1,7 @@
 import pytest
 from pydantic import ValidationError
 
-from app.schemas import DocumentAnalysis
+from app.schemas import Amount, AnalysisMeta, DocumentAnalysis, DocumentInfo
 from tests.helpers import valid_analysis
 
 
@@ -83,3 +83,47 @@ def test_json_schema_is_strict_compatible() -> None:
     for definition in schema["$defs"].values():
         assert definition["additionalProperties"] is False
         assert set(definition["required"]) == set(definition["properties"])
+
+
+# --- Wynik API: daty ISO 8601 i waluty ISO 4217 -------------------------------------------
+
+
+@pytest.mark.parametrize("code", ["PLN", "EUR", "USD", "CHF", "GBP", "XAU"])
+def test_amount_accepts_iso_4217_codes(code: str) -> None:
+    assert Amount(value=1.0, currency=code, context="x").currency == code
+
+
+@pytest.mark.parametrize("code", ["ABC", "ZLT", "XXX", "pln", "zł"])
+def test_amount_rejects_codes_outside_iso_4217(code: str) -> None:
+    with pytest.raises(ValidationError):
+        Amount(value=1.0, currency=code, context="x")
+
+
+@pytest.mark.parametrize("bad_date", ["2026-02-31", "2026-13-01", "12.03.2026"])
+def test_document_info_rejects_invalid_dates(bad_date: str) -> None:
+    with pytest.raises(ValidationError):
+        DocumentInfo(
+            fileName="a.pdf", pages=1, language="pl", type="umowa", title=None, date=bad_date
+        )
+
+
+def meta(generated_at: str) -> AnalysisMeta:
+    return AnalysisMeta(
+        model="m",
+        chunks=1,
+        characters=1,
+        truncated=False,
+        ocrPages=[],
+        unreadPages=[],
+        generatedAt=generated_at,
+    )
+
+
+def test_generated_at_is_iso_8601_with_timezone() -> None:
+    assert meta("2026-11-30T12:00:00+00:00").generatedAt == "2026-11-30T12:00:00+00:00"
+
+
+@pytest.mark.parametrize("bad", ["2026-11-30T12:00:00", "30.11.2026 12:00", "teraz"])
+def test_generated_at_rejects_non_iso_or_naive(bad: str) -> None:
+    with pytest.raises(ValidationError):
+        meta(bad)

@@ -24,6 +24,26 @@ describe('analysisResultSchema', () => {
     expect(parseAnalysisResult({ ...data, meta: { ...data.meta, ocrPages: [0] } })).toBeNull()
   })
 
+  it.each(['ABC', 'ZLT', 'pln', 'zł'])('odrzuca kod waluty spoza ISO 4217: %s', (currency) => {
+    const data = sampleResult()
+    data.amounts = [{ value: 1, currency, context: 'x' }]
+    expect(parseAnalysisResult(data)).toBeNull()
+  })
+
+  it.each(['PLN', 'EUR', 'USD', 'CHF', 'XAU'])('akceptuje kod ISO 4217: %s', (currency) => {
+    const data = sampleResult()
+    data.amounts = [{ value: 1, currency, context: 'x' }]
+    expect(parseAnalysisResult(data)).not.toBeNull()
+  })
+
+  it.each(['2026-11-30 12:00', '2026-11-30T12:00:00', '30.11.2026'])(
+    'odrzuca generatedAt niezgodne z ISO 8601 (ze strefą): %s',
+    (generatedAt) => {
+      const data = sampleResult()
+      expect(parseAnalysisResult({ ...data, meta: { ...data.meta, generatedAt } })).toBeNull()
+    },
+  )
+
   it('akceptuje brak informacji jako null i puste listy', () => {
     const data = sampleResult()
     data.document.date = null
