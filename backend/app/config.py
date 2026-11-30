@@ -12,7 +12,8 @@ class Settings(BaseSettings):
     # OpenAI – klucz istnieje wyłącznie po stronie serwera
     openai_api_key: SecretStr | None = None
     openai_model: str = "gpt-5.4-mini"
-    openai_reasoning_effort: str | None = None
+    # "low" – najlepszy kompromis jakość/czas w testach (ok. 7-9 s dla 12-stronicowej umowy)
+    openai_reasoning_effort: str | None = "low"
     openai_timeout_seconds: float = 40.0
 
     # CORS – lista domen rozdzielona przecinkami

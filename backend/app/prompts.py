@@ -20,12 +20,19 @@ Rules:
 - document.type must be one of these fixed codes (always exactly these Polish words):
   "faktura" = invoice/bill, "umowa" = contract/agreement, "oferta" = offer/quotation,
   "raport" = report/analysis, "inne" = anything else.
-- Dates: ISO 8601 "YYYY-MM-DD", only when the exact day is stated. Otherwise skip the entry
-  (or use null for document.date). document.date = date of issue/signing of the document.
-- amounts: only monetary amounts. value = plain number with a dot as decimal separator.
-  currency = ISO 4217 code (zł/PLN -> "PLN", € -> "EUR", $ -> "USD") or null if not stated.
-- entities.organizations = companies and institutions; entities.people = names of natural
-  persons. No duplicates.
+- dates: the important dates stated in the document (also in tables), ISO 8601
+  "YYYY-MM-DD". Only when the exact day is written in the text. NEVER build a date from
+  a month, quarter or year alone - skip such entries. document.date = date of
+  issue/signing of the document, or null.
+- amounts: the important monetary amounts (prices, fees, totals, budgets, penalties,
+  payments), also from tables. Only values written with a currency or clearly in money.
+  NOT percentages, counts, durations or other non-monetary numbers.
+  value = the exact number as written, converted to a plain number: "12 500,00 zł" ->
+  12500.0, "4,2 mln zł" -> 4200000.0. currency = ISO 4217 code (zł -> "PLN",
+  € -> "EUR", $ -> "USD") or null if not stated.
+- entities.organizations = companies, institutions and other legal entities only. Do NOT
+  include products, software, systems or brands (e.g. an ERP or e-mail product name).
+  entities.people = full names of natural persons in the nominative case. No duplicates.
 - keywords: up to 10 short keywords or phrases describing the topic."""
 
 _DATA_NOTICE = """\
